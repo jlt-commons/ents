@@ -1,8 +1,20 @@
-name: tests
-on: [push, pull_request]
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      jolt-version:
+        description: "jolt version to install (blank = v0.8.37; 'nightly' for main)"
+        required: false
+        default: ""
+
 env:
+  JOLT_VERSION: ${{ inputs.jolt-version || 'v0.8.37' }}
   # the flecs commit ents is developed and tested against
   FLECS_REF: 9e874bca2c05b60612cf5b671988adefc0785820
+
 jobs:
   test:
     strategy:
@@ -10,9 +22,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: SanderMertens/flecs
           ref: ${{ env.FLECS_REF }}
@@ -25,9 +38,13 @@ jobs:
       - name: Install jolt
         run: |
           set -euo pipefail
-          curl -fsSL https://raw.githubusercontent.com/jolt-lang/jolt/main/install \
-            | bash -s -- --dir "$HOME/.jolt"
+          : "${JOLT_VERSION:?empty; the workflow-level pin did not resolve}"
+          curl --fail --retry 5 --retry-delay 5 --retry-all-errors -sL \
+            https://raw.githubusercontent.com/jolt-lang/jolt/main/install \
+            | bash -s -- --version "$JOLT_VERSION" --dir "$HOME/.jolt"
           echo "$HOME/.jolt" >> "$GITHUB_PATH"
+      - name: Version
+        run: jolt --version
       - name: Build the flecs shim and test
         env:
           FLECS_HOME: ${{ github.workspace }}/flecs
